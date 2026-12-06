@@ -1,0 +1,26 @@
+[package]
+name = "Chat-telegram-bot"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+  authors = ["Phong Nguyễn  hongphong0909.13@gmail.com"]
+description = "Một bot telegram cho phép bạn trò chuyện với các mô hình AI lớn"
+license = "GPL-3.0-or-later"
+readme = "README.md"
+
+[dependencies]
+aes-gcm = "0.10"
+aws-config = "1"
+aws-credential-types = "1"
+aws-sdk-s3 = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+dotenvy = "0.15"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = "0.33"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
