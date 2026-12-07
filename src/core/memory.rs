@@ -1,15 +1,15 @@
 use std::error::Error;
 
 use aes_gcm::{
-    aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
+    aead::{Aead, KeyInit},
 };
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
-use rand::{rngs::OsRng, RngCore};
+use rand::{RngCore, rngs::OsRng};
 use serde::{Deserialize, Serialize};
 
-use crate::modes::Mode;
+use crate::core::modes::Mode;
 
 const ENVELOPE_PREFIX: &[u8; 8] = b"TBMEM001";
 const NONCE_LENGTH: usize = 12;
@@ -23,6 +23,7 @@ pub(crate) struct MemorySnapshot {
 }
 
 impl MemorySnapshot {
+    #[cfg(test)]
     pub(crate) fn new(mode: Mode, version: u64, summary: String) -> Self {
         Self {
             mode,
@@ -96,9 +97,7 @@ pub(crate) fn encrypt(
     OsRng.fill_bytes(&mut nonce);
     let ciphertext = cipher
         .encrypt(Nonce::from_slice(&nonce), plaintext)
-        .map_err(|_| {
-            std::io::Error::new(std::io::ErrorKind::Other, "AES-256-GCM encryption failed")
-        })?;
+        .map_err(|_| std::io::Error::other("AES-256-GCM encryption failed"))?;
     let mut envelope = Vec::with_capacity(ENVELOPE_PREFIX.len() + NONCE_LENGTH + ciphertext.len());
     envelope.extend_from_slice(ENVELOPE_PREFIX);
     envelope.extend_from_slice(&nonce);

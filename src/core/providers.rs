@@ -2,11 +2,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use reqwest::{Client, StatusCode};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::{
     config::{Provider, ProviderKind},
-    conversation::ChatMessage,
+    core::conversation::ChatMessage,
 };
 
 #[derive(Deserialize)]
@@ -35,6 +35,7 @@ pub(crate) async fn ask(
     next_provider: &AtomicUsize,
     history: &[ChatMessage],
     system_prompt: &str,
+    max_output_tokens: u32,
 ) -> Result<String, ()> {
     let mut primary = Vec::new();
     let mut fallback = Vec::new();
@@ -48,13 +49,27 @@ pub(crate) async fn ask(
         }
     }
 
-    if let Some(answer) =
-        try_provider_set(http, &primary, next_provider, history, system_prompt).await
+    if let Some(answer) = try_provider_set(
+        http,
+        &primary,
+        next_provider,
+        history,
+        system_prompt,
+        max_output_tokens,
+    )
+    .await
     {
         return Ok(answer);
     }
-    if let Some(answer) =
-        try_provider_set(http, &fallback, next_provider, history, system_prompt).await
+    if let Some(answer) = try_provider_set(
+        http,
+        &fallback,
+        next_provider,
+        history,
+        system_prompt,
+        max_output_tokens,
+    )
+    .await
     {
         return Ok(answer);
     }
@@ -67,6 +82,7 @@ async fn try_provider_set(
     next_provider: &AtomicUsize,
     history: &[ChatMessage],
     system_prompt: &str,
+    max_output_tokens: u32,
 ) -> Option<String> {
     if candidates.is_empty() {
         return None;
@@ -74,7 +90,16 @@ async fn try_provider_set(
     let first = next_provider.fetch_add(1, Ordering::Relaxed) % candidates.len();
     for offset in 0..candidates.len() {
         let (provider, key) = candidates[(first + offset) % candidates.len()];
-        if let Some(answer) = call(http, provider, key, history, system_prompt).await {
+        if let Some(answer) = call(
+            http,
+            provider,
+            key,
+            history,
+            system_prompt,
+            max_output_tokens,
+        )
+        .await
+        {
             return Some(answer);
         }
     }
@@ -87,6 +112,7 @@ async fn call(
     key: &str,
     history: &[ChatMessage],
     system_prompt: &str,
+    max_output_tokens: u32,
 ) -> Option<String> {
     let response = match provider.kind {
         ProviderKind::Gemini => {
@@ -105,7 +131,10 @@ async fn call(
                     "systemInstruction": {
                         "parts": [{"text": system_prompt}]
                     },
-                    "contents": contents
+                    "contents": contents,
+                    "generationConfig": {
+                        "maxOutputTokens": max_output_tokens
+                    }
                 }))
                 .send()
                 .await
@@ -125,7 +154,8 @@ async fn call(
                 .json(&json!({
                     "model": provider.model,
                     "messages": messages,
-                    "temperature": 0.7
+                    "temperature": 0.7,
+                    "max_tokens": max_output_tokens
                 }))
                 .send()
                 .await

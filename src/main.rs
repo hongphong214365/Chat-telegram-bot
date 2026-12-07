@@ -1,11 +1,11 @@
-mod bot;
 mod config;
-mod conversation;
-mod memory;
-mod modes;
-mod providers;
+mod core;
 mod storage;
-mod telegram;
+
+#[cfg(feature = "moderation")]
+mod moderation;
+#[cfg(feature = "points")]
+mod points;
 
 use tracing::error;
 
@@ -19,7 +19,7 @@ async fn main() {
         )
         .init();
 
-    if let Err(err) = bot::run().await {
+    if let Err(err) = core::run().await {
         error!("{err}");
         std::process::exit(1);
     }
