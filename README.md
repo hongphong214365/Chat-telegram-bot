@@ -1,39 +1,46 @@
-# Telegram chat bot
+# Bot trò chuyện Telegram
 
-This bot uses Telegram's HTTP Bot API directly (long polling or a secret-checked webhook) and calls chat providers with `reqwest`; it does not use a Telegram SDK.
+Bot dùng trực tiếp HTTP Bot API của Telegram để nhận tin nhắn bằng long polling hoặc webhook có kiểm tra mã bí mật. Bot gọi các nhà cung cấp AI bằng `reqwest`, không dùng SDK Telegram.
 
-## Code layout
+## Cấu trúc mã nguồn
 
-- `src/main.rs`: process startup.
-- `src/config.rs`: environment variables and provider configuration.
-- `src/core/`: bot orchestration, Telegram API, providers, conversations, modes, and encrypted summaries.
-- `src/storage/`: object-storage client and access.
-- `src/moderation/`: optional report-only passive-message moderation.
-- `src/points/`: optional daily reply quotas and invite bonuses.
+- `src/main.rs`: khởi động tiến trình.
+- `src/config.rs`: đọc biến môi trường và cấu hình nhà cung cấp AI.
+- `src/core/`: điều phối bot, Telegram API, nhà cung cấp AI, hội thoại, chế độ và bản tóm tắt đã mã hóa.
+- `src/storage/`: truy cập Backblaze B2 và Cloudflare D1.
+- `src/moderation/`: mô-đun tùy chọn để báo cáo tin nhắn có nội dung tục tĩu; không tự xử phạt.
+- `src/points/`: mô-đun tùy chọn quản lý hạn mức trả lời và thưởng mời thành viên.
 
-## Run
+## Chạy trên máy cá nhân
 
-1. Copy `.env.example` to `.env`.
-2. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and at least one provider API key. Multiple keys can be comma-separated.
-3. Run `cargo run --release`.
+1. Cài Rust theo phiên bản khai báo trong `Cargo.toml`.
+2. Sao chép `.env.example` thành `.env`.
+3. Điền `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` và khóa API của ít nhất một nhà cung cấp AI. Có thể điền nhiều khóa bằng cách phân cách bằng dấu phẩy.
+4. Chạy `cargo run --release`.
 
-Use `MODE=polling` for local hosts; set `MODE=webhook` and `TELEGRAM_WEBHOOK_SECRET` for an HTTP host. See [DEPLOY.md](DEPLOY.md) for Render, webhook registration, and backup-host steps.
+Mặc định `MODE=polling`, phù hợp chạy trên máy tính hoặc điện thoại có môi trường chạy Rust. Để chạy trên máy chủ HTTP, đặt `MODE=webhook` và cấu hình `TELEGRAM_WEBHOOK_SECRET`. Xem [DEPLOY.md](DEPLOY.md) để làm theo hướng dẫn triển khai Render, đăng ký webhook và chuẩn bị máy chủ dự phòng.
 
-Provider order is Google AI Studio, GroqCloud, NVIDIA NIM, z.ai, and Cloudflare Workers AI. OpenRouter and Requesty are tried only if every configured primary provider/key fails. Models and OpenAI-compatible API base URLs can be overridden in `.env`.
+Bot thử các nhà cung cấp chính theo thứ tự Google AI Studio, GroqCloud, NVIDIA NIM, z.ai và Cloudflare Workers AI. OpenRouter và Requesty chỉ được thử khi mọi nhà cung cấp chính hoặc khóa của họ đều thất bại. Có thể đổi tên mô hình và địa chỉ API tương thích OpenAI trong `.env`.
 
-## Group setup and commands
+## Thiết lập nhóm và lệnh
 
-- Add the bot to the group. To receive ordinary group messages, disable the bot's privacy mode in BotFather (`/setprivacy`), then remove and re-add the bot to the group. By default, `GROUP_RESPOND_TO_ALL=false`: it replies only to commands, direct mentions, and replies to the bot; other text is buffered in RAM as context. Set it to `true` to reply to every group text.
-- `/start` sends a greeting; `/stop` cancels that user's active response; `/reset` clears that user's in-memory conversation for the current chat.
-- `/mode` lists modes and their latest saved times; `/mode academic` switches the bot-wide mode. Valid names are `recent`, `academic`, `rules`, and `member`.
-- The bot replies to the source message. Conversation history is isolated per user and chat, limited to 40 messages per conversation, 5,000 conversations, and 300 MiB of conversation text by default. `CONVERSATION_MEMORY_MAX_BYTES` changes the byte cap and `CONVERSATION_IDLE_TTL_SECS` changes the 24-hour idle cleanup. When the byte cap is exceeded, the active mode is summarized and its buffer is released. Changed summaries are saved every 30 minutes and on graceful shutdown when object storage is configured.
+- Thêm bot vào nhóm. Muốn bot nhận tin nhắn thông thường trong nhóm, mở BotFather, dùng `/setprivacy` để tắt Privacy Mode, sau đó xóa bot khỏi nhóm và thêm lại.
+- Mặc định `GROUP_RESPOND_TO_ALL=false`: bot chỉ trả lời lệnh, tin nhắn nhắc tên bot và tin nhắn trả lời bot. Các tin nhắn văn bản khác vẫn được giữ tạm trong RAM làm ngữ cảnh. Đặt biến thành `true` nếu muốn bot trả lời mọi tin nhắn văn bản trong nhóm.
+- `/start` gửi lời chào; `/stop` hủy yêu cầu đang xử lý của người dùng; `/reset` xóa lịch sử hội thoại RAM của người dùng đó trong nhóm hiện tại.
+- `/mode` liệt kê các chế độ và thời điểm lưu gần nhất; `/mode academic` đổi chế độ dùng chung của bot. Các chế độ hợp lệ: `recent`, `academic`, `rules` và `member`.
 
-`AI_INPUT_MAX_CHARS` limits each AI-bound message to 3,000 Unicode characters; longer addressed messages receive a length notice. `AI_MAX_OUTPUT_TOKENS` caps every provider response (including summaries), defaulting to 512. Telegram replies are split into messages no longer than 4,096 UTF-16 units. Set `CURRENT_MODE` to choose the initial mode on restart. To persist summaries, configure `B2_ENDPOINT`, `B2_REGION`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET`, and `MEMORY_ENCRYPTION_KEY` as documented in `report.md`. Conversation history remains in RAM; encrypted summaries are the only data persisted.
+Hội thoại được tách riêng theo từng người dùng và nhóm, lưu tối đa 40 tin nhắn cho mỗi hội thoại và 5.000 hội thoại. Tổng dung lượng văn bản trong RAM mặc định tối đa 300 MiB. Khi vượt ngưỡng, bot tóm tắt dữ liệu của chế độ hiện tại rồi giải phóng bộ đệm. Hội thoại không hoạt động sẽ được dọn sau 24 giờ. Có thể thay đổi các giới hạn này bằng `CONVERSATION_MEMORY_MAX_BYTES` và `CONVERSATION_IDLE_TTL_SECS`.
 
-The report-only passive-message moderation worker is off by default. To enable it in a Docker build, set `MODERATION_ENABLED=true` and `MODERATION_ADMIN_CHAT_ID`; batching defaults to 20 messages or 5 minutes. Local profanity matches and Gemini-preferred AI results are reported to the configured admin chat only; there are no automatic penalties.
+`AI_INPUT_MAX_CHARS` giới hạn nội dung gửi tới AI ở 3.000 ký tự Unicode; tin nhắn vượt mức được bot từ chối và yêu cầu gửi ngắn hơn. `AI_MAX_OUTPUT_TOKENS` giới hạn đầu ra của mỗi lần gọi AI, kể cả khi tóm tắt; mặc định là 512. Câu trả lời dài được chia thành nhiều tin nhắn, mỗi tin nhắn không quá 4.096 đơn vị UTF-16 theo giới hạn Telegram.
 
-Points and reply quotas are also off by default. Build with the `points` feature (the included Dockerfile enables it), configure `POINTS_ENABLED=true`, D1 credentials, B2, and the owner ID. Daily quotas use `min(role cap, role base + points / 5)`: new members base/cap 20/30, long-time members and admins 70/100, and the owner 150/200. Quota usage estimates the current prompt and answer at one token per four characters. Set admin and long-time member IDs as comma-separated Telegram user IDs. `/invite` creates or returns a personal link; a referred member earns the inviter 5 points after activity on three distinct UTC days and 72 hours since joining, with at most three bonuses per inviter per day. D1 is primary; an AES-256-GCM encrypted JSON snapshot in B2 is the fallback. See `report.md` for the environment variables.
+## Lưu trữ và các tính năng tùy chọn
 
-The working mode is shared by every user of this bot. Telegram does not allow a bot to proactively message a user after a process restart, so mode selection is exposed through `/mode` and the `/start` greeting rather than an unsolicited startup prompt.
+Lịch sử hội thoại đầy đủ chỉ nằm trong RAM và sẽ mất khi tiến trình dừng. Nếu cần lưu tóm tắt giữa các lần khởi động, cấu hình Backblaze B2 cùng `MEMORY_ENCRYPTION_KEY`. Tóm tắt được mã hóa AES-256-GCM trước khi tải lên B2. Xem [report.md](report.md) để biết đầy đủ biến môi trường và quy trình thiết lập.
 
-Only configure API keys you are authorized to use. Keep `.env` private; it is excluded from version control.
+Kiểm duyệt tin nhắn không nhắm tới bot bị tắt theo mặc định. Để bật, dùng bản build có feature `moderation`, đặt `MODERATION_ENABLED=true` và cấu hình `MODERATION_ADMIN_CHAT_ID`. Bot gửi báo cáo cho quản trị viên; không tự động trừ điểm hay xử phạt.
+
+Hạn mức và điểm mời cũng bị tắt theo mặc định. Bản Docker trong kho mã đã bật các feature `moderation` và `points`. Để bật điểm, cần cấu hình D1, B2 và `POINTS_OWNER_USER_ID`, sau đó đặt `POINTS_ENABLED=true`. Công thức hạn mức là `min(giới hạn vai trò, hạn mức cơ bản + điểm / 5)`. Hạn mức cơ bản/giới hạn lần lượt là 20/30 cho thành viên mới, 70/100 cho thành viên lâu năm và quản trị viên, 150/200 cho chủ bot. Mức sử dụng được ước tính từ độ dài văn bản: khoảng một token trên bốn ký tự. `/invite` tạo hoặc trả lại liên kết mời cá nhân; người được mời cần hoạt động trong ba ngày UTC khác nhau và đủ 72 giờ kể từ lúc tham gia để người mời nhận 5 điểm. Mỗi người mời được nhận tối đa ba thưởng mỗi ngày. Xem [report.md](report.md) và [DEPLOY.md](DEPLOY.md) để cấu hình chi tiết.
+
+Chế độ hiện tại được dùng chung cho tất cả người dùng. Telegram không cho bot tự mở cuộc trò chuyện riêng với người dùng sau khi khởi động, vì vậy người dùng chọn chế độ bằng `/mode`; `/start` hướng dẫn họ tới lệnh này. `CURRENT_MODE` đặt chế độ ban đầu sau mỗi lần khởi động.
+
+Chỉ cấu hình khóa API mà bạn được phép sử dụng. Không đưa `.env`, bot token, khóa API, `D1_API_TOKEN`, khóa Backblaze hoặc `MEMORY_ENCRYPTION_KEY` vào Git hay chia sẻ công khai. `.env` được loại trừ khỏi Git.
